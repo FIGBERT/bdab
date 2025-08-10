@@ -149,6 +149,7 @@ fn view(model: Model) -> Element(Msg) {
   case model {
     Index -> {
       element.fragment([
+        title(),
         html.button([event.on_click(RandomBook)], [
           html.text("Browse the Library"),
         ]),
@@ -156,7 +157,8 @@ fn view(model: Model) -> Element(Msg) {
     }
     BookPage(_, bk) -> {
       element.fragment([
-        html.h1([], [html.text(bk.title)]),
+        title(),
+        html.h2([], [html.text(bk.title)]),
         html.blockquote([], [
           html.text(bk.desc),
           html.footer([], [html.cite([], [html.text(bk.source)])]),
@@ -167,6 +169,7 @@ fn view(model: Model) -> Element(Msg) {
     }
     AboutPage -> {
       element.fragment([
+        title(),
         html.p([], [html.text("Once upon a time at Telescope Coffee:")]),
         html.p([], [
           html.text(
@@ -201,8 +204,13 @@ fn view(model: Model) -> Element(Msg) {
     }
     ErrorPage ->
       element.fragment([
-        html.h1([], [html.text("Error")]),
+        title(),
+        html.h2([], [html.text("Error")]),
         html.button([event.on_click(GoIndex)], [html.text("Back to Safety")]),
       ])
   }
+}
+
+fn title() -> Element(Msg) {
+  html.h1([event.on_click(GoIndex)], [html.text("Blind Date A Book")])
 }
