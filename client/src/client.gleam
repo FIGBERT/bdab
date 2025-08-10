@@ -148,14 +148,14 @@ fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
 fn view(model: Model) -> Element(Msg) {
   case model {
     Index -> {
-      html.div([], [
+      element.fragment([
         html.button([event.on_click(RandomBook)], [
           html.text("Browse the Library"),
         ]),
       ])
     }
     BookPage(_, bk) -> {
-      html.div([], [
+      element.fragment([
         html.h1([], [html.text(bk.title)]),
         html.blockquote([], [
           html.text(bk.desc),
@@ -166,7 +166,7 @@ fn view(model: Model) -> Element(Msg) {
       ])
     }
     AboutPage -> {
-      html.div([], [
+      element.fragment([
         html.p([], [html.text("Once upon a time at Telescope Coffee:")]),
         html.p([], [
           html.text(
@@ -200,7 +200,7 @@ fn view(model: Model) -> Element(Msg) {
       ])
     }
     ErrorPage ->
-      html.div([], [
+      element.fragment([
         html.h1([], [html.text("Error")]),
         html.button([event.on_click(GoIndex)], [html.text("Back to Safety")]),
       ])
