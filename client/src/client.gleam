@@ -89,13 +89,12 @@ fn handle_book_response(body: String) -> Msg {
   let src = string.split(body, on: "\n")
 
   use str_idx, src <- harvest_line(src)
-  use title, src <- harvest_line(src)
   use desc, src <- harvest_line(src)
   use source, src <- harvest_line(src)
   use id, _ <- harvest_line(src)
 
   case int.parse(str_idx), int.parse(id) {
-    Ok(idx), Ok(id) -> GoBook(idx, shared.Book(title:, desc:, source:, id:))
+    Ok(idx), Ok(id) -> GoBook(idx, shared.Book(desc:, source:, id:))
     _, _ -> GoError
   }
 }
@@ -158,7 +157,6 @@ fn view(model: Model) -> Element(Msg) {
     BookPage(_, bk) -> {
       element.fragment([
         title(),
-        html.h2([], [html.text(bk.title)]),
         html.blockquote([], [
           html.text(bk.desc),
           html.footer([], [html.cite([], [html.text(bk.source)])]),

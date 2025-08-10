@@ -36,14 +36,12 @@ fn parse(in: List(Document)) -> Result(Dict(Int, Book), Err) {
     }
   }
   let node_to_book = fn(node: Node) -> Result(Book, Err) {
-    let title = get_param(node, "title")
     let desc = get_param(node, "description")
     let source = get_param(node, "source")
 
-    case title, desc, source {
-      Ok(title), Ok(desc), Ok(source) ->
-        Ok(shared.Book(title:, desc:, source:, id: 0))
-      _, _, _ -> Error(PoorlyFormattedYAML)
+    case desc, source {
+      Ok(desc), Ok(source) -> Ok(shared.Book(desc:, source:, id: 0))
+      _, _ -> Error(PoorlyFormattedYAML)
     }
   }
   let list_to_books = fn(l: List(Node)) -> Result(Dict(Int, Book), Err) {
@@ -120,7 +118,6 @@ fn book(_req: request, ctx: Context, id: Int) -> Response {
       |> wisp.string_body(string.join(
         [
           int.to_string(id),
-          bk.title,
           bk.desc,
           bk.source,
           int.to_string(bk.id),
