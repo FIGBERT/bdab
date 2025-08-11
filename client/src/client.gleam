@@ -173,6 +173,7 @@ fn view(model: Model) -> Element(Msg) {
       element.fragment([
         title(),
         html.p([], [html.text("Once upon a time at Telescope Coffee:")]),
+        html.img([att.src(server <> "/static/cafe.jpg")]),
         html.p([], [
           html.text(
             "What a charming concept! And now here it is again,
