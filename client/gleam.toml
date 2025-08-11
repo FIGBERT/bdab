@@ -9,3 +9,5 @@ lustre = ">= 5.2.1 and < 6.0.0"
 shared = { path = "../shared" }
 rsvp = ">= 1.1.3 and < 2.0.0"
 gleam_http = ">= 4.1.1 and < 5.0.0"
+sketch = ">= 4.2.0 and < 5.0.0"
+sketch_lustre = ">= 3.1.1 and < 4.0.0"
