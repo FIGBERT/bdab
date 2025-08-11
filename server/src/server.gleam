@@ -1,157 +1,153 @@
-import glaml.{type Document, type Node}
 import gleam/dict.{type Dict}
-import gleam/erlang/process
 import gleam/int
+import gleam/javascript/array.{type Array}
+import gleam/javascript/promise.{type Promise}
 import gleam/list
-import gleam/result
 import gleam/string
-import mist
+import glen.{type Request, type Response}
 import shared.{type Book}
-import wisp.{type Request, type Response}
-import wisp/wisp_mist
 
-type Err {
-  TooMuchYAML
-  TooLittleYAML
-  BenjiBorkedTheParsingOfYAML
-  PoorlyFormattedYAML
-  ParseErrorYAML
+pub type Metadata {
+  Metadata(isbn: String, title: String, source: String, link: String)
+}
+
+pub type StripeProduct {
+  StripeProduct(
+    id: String,
+    description: String,
+    price_id: String,
+    metadata: Metadata,
+  )
 }
 
 type Context {
-  Context(store: Dict(Int, Book))
+  Context(store: Dict(Int, StripeProduct))
 }
 
-fn parse(in: List(Document)) -> Result(Dict(Int, Book), Err) {
-  let root_to_list = fn(node: Node) -> Result(List(Node), Err) {
-    case node {
-      glaml.NodeSeq(list) -> Ok(list)
-      _ -> Error(PoorlyFormattedYAML)
-    }
-  }
-  let get_param = fn(node: Node, selector: String) -> Result(String, Err) {
-    case glaml.select_sugar(from: node, selector:) {
-      Ok(glaml.NodeStr(str)) -> Ok(str)
-      _ -> Error(PoorlyFormattedYAML)
-    }
-  }
-  let node_to_book = fn(node: Node) -> Result(Book, Err) {
-    let desc = get_param(node, "description")
-    let source = get_param(node, "source")
+@external(javascript, "./stripe.mjs", "products")
+fn products() -> Promise(Array(StripeProduct))
 
-    case desc, source {
-      Ok(desc), Ok(source) -> Ok(shared.Book(desc:, source:, id: 0))
-      _, _ -> Error(PoorlyFormattedYAML)
-    }
-  }
-  let list_to_books = fn(l: List(Node)) -> Result(Dict(Int, Book), Err) {
-    list.map(l, node_to_book)
-    |> result.all
-    |> result.map(list.index_map(_, fn(x, i) { #(i, x) }))
-    |> result.map(dict.from_list)
-  }
+@external(javascript, "./stripe.mjs", "checkout")
+fn checkout(
+  id: String,
+  success: String,
+  cancel: String,
+  error: string,
+) -> Promise(String)
 
-  case in {
-    [doc] -> {
-      doc
-      |> glaml.document_root
-      |> glaml.select_sugar("books")
-      |> result.map_error(fn(_) { BenjiBorkedTheParsingOfYAML })
-      |> result.try(root_to_list)
-      |> result.try(list_to_books)
-    }
-    [_, ..] -> Error(TooMuchYAML)
-    [] -> Error(TooLittleYAML)
-  }
-}
+fn handle_request(req: Request, ctx: Context) -> Promise(Response) {
+  use <- glen.log(req)
+  use <- glen.rescue_crashes
+  use <- glen.static(req, "/static", "static")
 
-fn middleware(req: Request, handler: fn(Request) -> Response) -> Response {
-  let req = wisp.method_override(req)
-  use <- wisp.log_request(req)
-  use <- wisp.rescue_crashes
-  use req <- wisp.handle_head(req)
-  //use req <- wisp.csrf_known_header_protection(req)
-  handler(req)
-}
-
-fn handle_request(req: Request, ctx: Context) -> Response {
-  use req <- middleware(req)
-  use <- wisp.serve_static(req, under: "/static", from: "static")
-
-  case wisp.path_segments(req) {
-    ["random"] -> random(req, ctx)
-    ["book", id] -> {
+  case glen.path_segments(req) {
+    ["api", "random"] -> random(req, ctx)
+    ["api", "book", id] -> {
       case int.parse(id) {
-        Ok(id) -> book(req, ctx, id)
-        Error(_) -> error(req, ctx)
+        Ok(id) -> book(ctx, id)
+        Error(_) -> error()
       }
     }
-    _ -> wisp.not_found()
+    ["api", "stripe", id] -> {
+      case int.parse(id) {
+        Ok(id) -> stripe(ctx, id)
+        Error(_) -> error()
+      }
+    }
+    _ -> glen.response(404) |> promise.resolve
   }
 }
 
-fn random(_req: Request, ctx: Context) -> Response {
+fn random(_req: Request, ctx: Context) -> Promise(Response) {
   int.random(dict.size(ctx.store))
   |> int.to_string
-  |> string.append("/book/", _)
-  |> wisp.redirect
-  |> wisp.set_header("Access-Control-Allow-Origin", "*")
+  |> string.append("/api/book/", _)
+  |> glen.redirect(303)
+  |> glen.set_header("Access-Control-Allow-Origin", "*")
+  |> promise.resolve
 }
 
-fn index(id: Int, size: Int, callback: fn(Int) -> Response) -> Response {
+fn index(
+  id: Int,
+  size: Int,
+  callback: fn(Int) -> Promise(Response),
+) -> Promise(Response) {
   case id {
     _ if id < 0 ->
-      wisp.redirect("/book/" <> int.to_string(size - 1))
-      |> wisp.set_header("Access-Control-Allow-Origin", "*")
+      glen.redirect("/api/book/" <> int.to_string(size - 1), 303)
+      |> glen.set_header("Access-Control-Allow-Origin", "*")
+      |> promise.resolve
     _ if id >= size ->
-      wisp.redirect("/book/0")
-      |> wisp.set_header("Access-Control-Allow-Origin", "*")
+      glen.redirect("/api/book/0", 303)
+      |> glen.set_header("Access-Control-Allow-Origin", "*")
+      |> promise.resolve
     _ -> callback(id)
   }
 }
 
-fn book(_req: request, ctx: Context, id: Int) -> Response {
-  use idx <- index(id, dict.size(ctx.store))
+fn product_to_book(
+  idx: Int,
+  ctx: Context,
+  callback: fn(Book) -> Promise(Response),
+) -> Promise(Response) {
   case dict.get(ctx.store, idx) {
-    Ok(bk) -> {
-      wisp.response(200)
-      |> wisp.set_header("content-type", "text/plain; charset=utf-8")
-      |> wisp.set_header("Access-Control-Allow-Origin", "*")
-      |> wisp.string_body(string.join(
-        [
-          int.to_string(id),
-          bk.desc,
-          bk.source,
-          int.to_string(bk.id),
-        ],
-        with: "\n",
-      ))
+    Ok(prod) -> {
+      callback(shared.Book(prod.description, prod.metadata.source))
     }
-    Error(_) -> wisp.response(404)
+    Error(_) -> error()
   }
 }
 
-fn error(_req: request, _ctx: Context) -> Response {
-  wisp.response(400)
+fn book(ctx: Context, id: Int) -> Promise(Response) {
+  use idx <- index(id, dict.size(ctx.store))
+
+  use bk <- product_to_book(idx, ctx)
+  glen.response(200)
+  |> glen.set_header("content-type", "text/plain; charset=utf-8")
+  |> glen.set_header("Access-Control-Allow-Origin", "*")
+  |> glen.text_body(string.join(
+    [
+      int.to_string(id),
+      bk.desc,
+      bk.source,
+    ],
+    with: "\n",
+  ))
+  |> promise.resolve
 }
 
-pub fn main() -> Nil {
-  let data =
-    "books.yaml"
-    |> glaml.parse_file
-    |> result.map_error(fn(_) { ParseErrorYAML })
-    |> result.map(parse)
-    |> result.flatten
-
-  case data {
-    Ok(store) -> {
-      let assert Ok(_) =
-        handle_request(_, Context(store:))
-        |> wisp_mist.handler("")
-        |> mist.new
-        |> mist.start
-      process.sleep_forever()
+fn stripe(ctx: Context, id: Int) -> Promise(Response) {
+  let size = dict.size(ctx.store)
+  case id {
+    invalid if invalid < 0 || invalid >= size -> error()
+    valid -> {
+      case dict.get(ctx.store, valid) {
+        Ok(prod) -> {
+          let local = "http://localhost:1234"
+          checkout(prod.price_id, local, local, local)
+          |> promise.await(fn(url) {
+            glen.redirect(url, 303)
+            |> promise.resolve
+          })
+        }
+        Error(_) -> error()
+      }
     }
-    Error(_) -> Nil
   }
+}
+
+fn error() -> Promise(Response) {
+  glen.response(400)
+  |> promise.resolve
+}
+
+pub fn main() -> Promise(Nil) {
+  use data <- promise.await(products())
+  let store =
+    array.to_list(data)
+    |> list.index_map(fn(prod, idx) { #(idx, prod) })
+    |> dict.from_list
+
+  glen.serve(4000, handle_request(_, Context(store:)))
+  |> promise.resolve
 }

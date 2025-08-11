@@ -16,7 +16,9 @@ import sketch/css/length.{em}
 import sketch/lustre as sl
 import sketch/lustre/element/html
 
-const server = "http://127.0.0.1:4000"
+const api_server = "http://127.0.0.1:4000/api"
+
+const file_server = "http://127.0.0.1:4000/static"
 
 type Model {
   Index
@@ -89,12 +91,11 @@ fn handle_book_response(body: String) -> Msg {
 
   use str_idx, src <- harvest_line(src)
   use desc, src <- harvest_line(src)
-  use source, src <- harvest_line(src)
-  use id, _ <- harvest_line(src)
+  use source, _ <- harvest_line(src)
 
-  case int.parse(str_idx), int.parse(id) {
-    Ok(idx), Ok(id) -> GoBook(idx, shared.Book(desc:, source:, id:))
-    _, _ -> GoError
+  case int.parse(str_idx) {
+    Ok(idx) -> GoBook(idx, shared.Book(desc:, source:))
+    _ -> GoError
   }
 }
 
@@ -103,7 +104,7 @@ fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     RandomBook -> {
       let effect =
         rsvp.expect_any_response(handle_book_with_redirects)
-        |> rsvp.get(server <> "/random", _)
+        |> rsvp.get(api_server <> "/random", _)
 
       #(model, effect)
     }
@@ -112,7 +113,7 @@ fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         BookPage(idx, _) -> {
           let effect =
             rsvp.expect_any_response(handle_book_with_redirects)
-            |> rsvp.get(server <> "/book/" <> int.to_string(idx + 1), _)
+            |> rsvp.get(api_server <> "/book/" <> int.to_string(idx + 1), _)
           #(model, effect)
         }
         _ -> #(model, effect.none())
@@ -123,7 +124,7 @@ fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
         BookPage(idx, _) -> {
           let effect =
             rsvp.expect_any_response(handle_book_with_redirects)
-            |> rsvp.get(server <> "/book/" <> int.to_string(idx - 1), _)
+            |> rsvp.get(api_server <> "/book/" <> int.to_string(idx - 1), _)
           #(model, effect)
         }
         _ -> #(model, effect.none())
@@ -213,7 +214,7 @@ fn view(model: Model, stylesheet: StyleSheet) -> Element(Msg) {
           ]),
           [event.on_click(RandomBook)],
           [
-            html.text("Browse the Library"),
+            html.text("Browse the library"),
           ],
         ),
         html.button(
@@ -234,7 +235,7 @@ fn view(model: Model, stylesheet: StyleSheet) -> Element(Msg) {
         ),
       ])
     }
-    BookPage(_, bk) -> {
+    BookPage(idx, bk) -> {
       html.main(root(), [], [
         title(),
         html.blockquote(quote(), [], [
@@ -260,7 +261,17 @@ fn view(model: Model, stylesheet: StyleSheet) -> Element(Msg) {
                 html.text("→"),
               ]),
             ]),
-            html.button(button(), [], [html.text("I Want to Read This")]),
+            html.form_(
+              [
+                att.action(api_server <> "/stripe/" <> int.to_string(idx)),
+                att.method("post"),
+              ],
+              [
+                html.button(button(), [att.type_("submit")], [
+                  html.text("I want to read this"),
+                ]),
+              ],
+            ),
           ],
         ),
       ])
@@ -270,7 +281,7 @@ fn view(model: Model, stylesheet: StyleSheet) -> Element(Msg) {
         title(),
         html.p_([], [html.text("Once upon a time at Telescope Coffee:")]),
         html.img(css.class([css.max_width(length.percent(100))]), [
-          att.src(server <> "/static/cafe.jpg"),
+          att.src(file_server <> "/cafe.jpg"),
         ]),
         html.p_([], [
           html.text(
@@ -309,7 +320,7 @@ fn view(model: Model, stylesheet: StyleSheet) -> Element(Msg) {
             ],
           ),
         ]),
-        html.button_([event.on_click(GoIndex)], [html.text("Go Back Home")]),
+        html.button_([event.on_click(GoIndex)], [html.text("Go back home")]),
       ])
     }
     ErrorPage ->
