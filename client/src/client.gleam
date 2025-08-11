@@ -152,6 +152,9 @@ fn view(model: Model) -> Element(Msg) {
         html.button([event.on_click(RandomBook)], [
           html.text("Browse the Library"),
         ]),
+        html.button([event.on_click(GoAbout)], [
+          html.text("About"),
+        ]),
       ])
     }
     BookPage(_, bk) -> {
@@ -163,6 +166,7 @@ fn view(model: Model) -> Element(Msg) {
         ]),
         html.button([event.on_click(PrevBook)], [html.text("←")]),
         html.button([event.on_click(NextBook)], [html.text("→")]),
+        html.button([], [html.text("I Want to Read This")]),
       ])
     }
     AboutPage -> {
