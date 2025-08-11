@@ -17,7 +17,7 @@ const server = "http://127.0.0.1:4000"
 
 pub fn main() -> Nil {
   let app = lustre.application(init, update, view)
-  let assert Ok(_) = lustre.start(app, "#app", Nil)
+  let assert Ok(_) = lustre.start(app, "body", Nil)
   io.println("hi")
   Nil
 }
@@ -210,5 +210,7 @@ fn view(model: Model) -> Element(Msg) {
 }
 
 fn title() -> Element(Msg) {
-  html.h1([event.on_click(GoIndex)], [html.text("Blind Date A Book")])
+  html.header([], [
+    html.h1([event.on_click(GoIndex)], [html.text("Blind Date A Book")]),
+  ])
 }
