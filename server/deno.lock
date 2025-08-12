@@ -131,10 +131,8 @@
     }
   },
   "workspace": {
-    "packageJson": {
-      "dependencies": [
-        "npm:stripe@^18.4.0"
-      ]
-    }
+    "dependencies": [
+      "npm:stripe@^18.4.0"
+    ]
   }
 }
