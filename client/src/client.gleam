@@ -1,7 +1,5 @@
-import gleam/http/response.{type Response}
 import gleam/int
 import gleam/list
-import gleam/result
 import gleam/string
 import lustre
 import lustre/attribute as att
@@ -27,12 +25,21 @@ type Model {
   ErrorPage
 }
 
+type Step {
+  Prev
+  Next
+}
+
+fn to_int(delta: Step) -> Int {
+  case delta {
+    Prev -> -1
+    Next -> 1
+  }
+}
+
 type Msg {
   RandomBook
-  NextBook
-  PrevBook
-
-  FollowBookRedirect(link: String)
+  IterBook(by: Step)
 
   GoBook(idx: Int, content: Book)
   GoAbout
@@ -63,8 +70,8 @@ fn harvest_line(
 }
 
 fn filter_err_response(
-  resp: Result(Response(String), rsvp.Error),
-  callback: fn(Response(String)) -> Msg,
+  resp: Result(String, rsvp.Error),
+  callback: fn(String) -> Msg,
 ) -> Msg {
   case resp {
     Ok(resp) -> callback(resp)
@@ -72,21 +79,8 @@ fn filter_err_response(
   }
 }
 
-fn handle_book_with_redirects(resp: Result(Response(String), rsvp.Error)) -> Msg {
-  use resp <- filter_err_response(resp)
-  case resp.status {
-    ok if ok == 200 -> handle_book_response(resp.body)
-    rdr if rdr == 300 -> {
-      list.key_find(resp.headers, "Location")
-      |> result.map(FollowBookRedirect)
-      |> result.map_error(fn(_) { GoError })
-      |> result.unwrap_both
-    }
-    _ -> GoError
-  }
-}
-
-fn handle_book_response(body: String) -> Msg {
+fn handle_book_response(body: Result(String, rsvp.Error)) -> Msg {
+  use body <- filter_err_response(body)
   let src = string.split(body, on: "\n")
 
   use str_idx, src <- harvest_line(src)
@@ -103,38 +97,24 @@ fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
   case msg {
     RandomBook -> {
       let effect =
-        rsvp.expect_any_response(handle_book_with_redirects)
+        rsvp.expect_text(handle_book_response)
         |> rsvp.get(api_server <> "/random", _)
 
       #(model, effect)
     }
-    NextBook -> {
+    IterBook(delta) -> {
       case model {
         BookPage(idx, _) -> {
           let effect =
-            rsvp.expect_any_response(handle_book_with_redirects)
-            |> rsvp.get(api_server <> "/book/" <> int.to_string(idx + 1), _)
+            rsvp.expect_text(handle_book_response)
+            |> rsvp.get(
+              api_server <> "/book/" <> int.to_string(idx + to_int(delta)),
+              _,
+            )
           #(model, effect)
         }
         _ -> #(model, effect.none())
       }
-    }
-    PrevBook -> {
-      case model {
-        BookPage(idx, _) -> {
-          let effect =
-            rsvp.expect_any_response(handle_book_with_redirects)
-            |> rsvp.get(api_server <> "/book/" <> int.to_string(idx - 1), _)
-          #(model, effect)
-        }
-        _ -> #(model, effect.none())
-      }
-    }
-    FollowBookRedirect(link) -> {
-      let effect =
-        rsvp.expect_any_response(handle_book_with_redirects)
-        |> rsvp.get(link, _)
-      #(model, effect)
     }
 
     GoAbout -> #(AboutPage, effect.none())
@@ -250,14 +230,14 @@ fn view(model: Model, stylesheet: StyleSheet) -> Element(Msg) {
               html.button(
                 button(),
                 [
-                  event.on_click(PrevBook),
+                  event.on_click(IterBook(Prev)),
                   att.style("margin-inline-end", "0.5em"),
                 ],
                 [
                   html.text("←"),
                 ],
               ),
-              html.button(button(), [event.on_click(NextBook)], [
+              html.button(button(), [event.on_click(IterBook(Next))], [
                 html.text("→"),
               ]),
             ]),
