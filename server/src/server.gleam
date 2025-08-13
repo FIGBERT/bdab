@@ -1,10 +1,15 @@
 import gleam/dict.{type Dict}
+import gleam/http
 import gleam/int
 import gleam/javascript/array.{type Array}
 import gleam/javascript/promise.{type Promise}
 import gleam/list
+import gleam/result
 import gleam/string
 import glen.{type Request, type Response}
+import lustre/attribute as att
+import lustre/element
+import lustre/element/html
 import shared.{type Book}
 
 pub type Metadata {
@@ -44,43 +49,74 @@ fn handle_request(req: Request, ctx: Context) -> Promise(Response) {
     ["api", "random"] -> random(req, ctx)
     ["api", "book", id] -> {
       case int.parse(id) {
-        Ok(id) -> book(ctx, id)
-        Error(_) -> error()
+        Ok(id) -> book(req, ctx, id)
+        Error(_) -> error("Index not a number.")
       }
     }
     ["api", "stripe", id] -> {
       case int.parse(id) {
-        Ok(id) -> stripe(ctx, id)
-        Error(_) -> error()
+        Ok(id) -> stripe(req, ctx, id)
+        Error(_) -> error("Index not a number.")
       }
     }
-    _ -> glen.response(404) |> promise.resolve
+    _ -> index(req)
   }
 }
 
-fn random(_req: Request, ctx: Context) -> Promise(Response) {
-  int.random(dict.size(ctx.store))
-  |> int.to_string
-  |> string.append("/api/book/", _)
-  |> glen.redirect(303)
+fn index(req: Request) -> Promise(Response) {
+  use <- glen.require_method(req, http.Get)
+  let template =
+    html.html([att.lang("en")], [
+      html.head([], [
+        html.meta([att.charset("UTF-8")]),
+        html.meta([
+          att.name("viewport"),
+          att.content("width=device-width, initial-scale=1.0"),
+        ]),
+        html.title([], "Blind Date A Book"),
+        html.meta([
+          att.name("description"),
+          att.content(
+            "Find your next read in this curated selection of books with only a description to guide you.",
+          ),
+        ]),
+        html.script(
+          [att.type_("module"), att.src("/static/client.min.mjs")],
+          "",
+        ),
+      ]),
+      html.body([], []),
+    ])
+
+  template
+  |> element.to_document_string
+  |> glen.html(200)
+  |> promise.resolve
+}
+
+fn random(req: Request, ctx: Context) -> Promise(Response) {
+  use <- glen.require_method(req, http.Get)
+  glen.response(200)
+  |> glen.text_body(int.random(dict.size(ctx.store)) |> int.to_string)
   |> glen.set_header("Access-Control-Allow-Origin", "*")
   |> promise.resolve
 }
 
-fn index(
+fn wrap_idx(idx: Int, size: Int) -> Int {
+  case idx {
+    _ if idx < 0 -> size - 1
+    _ if idx >= size -> 0
+    _ -> idx
+  }
+}
+
+fn validate_idx(
   id: Int,
   size: Int,
   callback: fn(Int) -> Promise(Response),
 ) -> Promise(Response) {
   case id {
-    _ if id < 0 ->
-      glen.redirect("/api/book/" <> int.to_string(size - 1), 303)
-      |> glen.set_header("Access-Control-Allow-Origin", "*")
-      |> promise.resolve
-    _ if id >= size ->
-      glen.redirect("/api/book/0", 303)
-      |> glen.set_header("Access-Control-Allow-Origin", "*")
-      |> promise.resolve
+    _ if id < 0 || id >= size -> error("Index out of bounds.")
     _ -> callback(id)
   }
 }
@@ -92,15 +128,21 @@ fn product_to_book(
 ) -> Promise(Response) {
   case dict.get(ctx.store, idx) {
     Ok(prod) -> {
-      callback(shared.Book(prod.description, prod.metadata.source))
+      let size = dict.size(ctx.store)
+      callback(shared.Book(
+        prod.description,
+        prod.metadata.source,
+        wrap_idx(idx - 1, size),
+        wrap_idx(idx + 1, size),
+      ))
     }
-    Error(_) -> error()
+    Error(_) -> error("Unable to fetch book details.")
   }
 }
 
-fn book(ctx: Context, id: Int) -> Promise(Response) {
-  use idx <- index(id, dict.size(ctx.store))
-
+fn book(req: Request, ctx: Context, id: Int) -> Promise(Response) {
+  use <- glen.require_method(req, http.Get)
+  use idx <- validate_idx(id, dict.size(ctx.store))
   use bk <- product_to_book(idx, ctx)
   glen.response(200)
   |> glen.set_header("content-type", "text/plain; charset=utf-8")
@@ -110,34 +152,37 @@ fn book(ctx: Context, id: Int) -> Promise(Response) {
       int.to_string(id),
       bk.desc,
       bk.source,
+      int.to_string(bk.prev),
+      int.to_string(bk.next),
     ],
     with: "\n",
   ))
   |> promise.resolve
 }
 
-fn stripe(ctx: Context, id: Int) -> Promise(Response) {
-  let size = dict.size(ctx.store)
-  case id {
-    invalid if invalid < 0 || invalid >= size -> error()
-    valid -> {
-      case dict.get(ctx.store, valid) {
-        Ok(prod) -> {
-          let local = "http://localhost:1234"
-          checkout(prod.price_id, local, local, local)
-          |> promise.await(fn(url) {
-            glen.redirect(url, 303)
-            |> promise.resolve
-          })
-        }
-        Error(_) -> error()
-      }
-    }
-  }
+fn stripe(req: Request, ctx: Context, id: Int) -> Promise(Response) {
+  use <- glen.require_method(req, http.Post)
+  use idx <- validate_idx(id, dict.size(ctx.store))
+
+  dict.get(ctx.store, idx)
+  |> result.map(fn(prod) {
+    checkout(
+      prod.price_id,
+      shared.client_url(["success"]),
+      shared.client_url(["book", int.to_string(idx)]),
+      shared.client_url(["error"]),
+    )
+  })
+  |> result.map(fn(prm: Promise(String)) {
+    promise.await(prm, fn(url) { glen.redirect(url, 303) |> promise.resolve })
+  })
+  |> result.map_error(fn(_) { error("Unable to fetch book details.") })
+  |> result.unwrap_both
 }
 
-fn error() -> Promise(Response) {
+fn error(msg: String) -> Promise(Response) {
   glen.response(400)
+  |> glen.text_body(msg)
   |> promise.resolve
 }
 
