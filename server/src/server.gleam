@@ -1,3 +1,4 @@
+import envoy
 import gleam/dict.{type Dict}
 import gleam/http
 import gleam/int
@@ -98,7 +99,7 @@ fn random(req: Request, ctx: Context) -> Promise(Response) {
   use <- glen.require_method(req, http.Get)
   glen.response(200)
   |> glen.text_body(int.random(dict.size(ctx.store)) |> int.to_string)
-  |> glen.set_header("Access-Control-Allow-Origin", "*")
+  |> glen.set_header("Access-Control-Allow-Origin", access_control_origin())
   |> promise.resolve
 }
 
@@ -146,7 +147,7 @@ fn book(req: Request, ctx: Context, id: Int) -> Promise(Response) {
   use bk <- product_to_book(idx, ctx)
   glen.response(200)
   |> glen.set_header("content-type", "text/plain; charset=utf-8")
-  |> glen.set_header("Access-Control-Allow-Origin", "*")
+  |> glen.set_header("Access-Control-Allow-Origin", access_control_origin())
   |> glen.text_body(string.join(
     [
       int.to_string(id),
@@ -160,6 +161,24 @@ fn book(req: Request, ctx: Context, id: Int) -> Promise(Response) {
   |> promise.resolve
 }
 
+fn client_url(path: List(String)) -> String {
+  let suffix = string.join(path, "/")
+  case envoy.get("ENV") {
+    Ok(val) if val == "dev" -> "http://localhost:1234/" <> suffix
+    Ok(val) if val == "staging" -> "http://localhost:4000/" <> suffix
+
+    Ok(_) | Error(_) -> "https://blinddateabook.com/" <> suffix
+  }
+}
+
+fn access_control_origin() -> String {
+  case envoy.get("ENV") {
+    Ok(val) if val == "dev" -> "http://localhost:1234"
+    Ok(val) if val == "staging" -> "http://localhost:4000"
+    Ok(_) | Error(_) -> "https://blinddateabook.com"
+  }
+}
+
 fn stripe(req: Request, ctx: Context, id: Int) -> Promise(Response) {
   use <- glen.require_method(req, http.Post)
   use idx <- validate_idx(id, dict.size(ctx.store))
@@ -168,9 +187,9 @@ fn stripe(req: Request, ctx: Context, id: Int) -> Promise(Response) {
   |> result.map(fn(prod) {
     checkout(
       prod.price_id,
-      shared.client_url(["success"]),
-      shared.client_url(["book", int.to_string(idx)]),
-      shared.client_url(["error"]),
+      client_url(["success"]),
+      client_url(["book", int.to_string(idx)]),
+      client_url(["error"]),
     )
   })
   |> result.map(fn(prm: Promise(String)) {

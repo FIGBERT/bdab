@@ -1,6 +1,6 @@
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 import gleam/uri.{type Uri}
@@ -9,6 +9,7 @@ import lustre/attribute as att
 import lustre/effect.{type Effect}
 import lustre/element.{type Element}
 import modem
+import plinth/browser/window
 import rsvp
 import shared.{type Book}
 import sketch.{type StyleSheet}
@@ -36,6 +37,38 @@ type Msg {
   GoIndex
   GoError
   GoSuccess
+}
+
+// UTILITIES
+
+fn server_url() -> String {
+  uri.parse(window.origin())
+  |> result.map(fn(url) {
+    case url.host {
+      Some("127.0.0.1") | Some("localhost") -> {
+        case url.port {
+          Some(1234) -> "http://localhost:4000/"
+          Some(_) | None -> "/"
+        }
+      }
+      Some(_) | None -> "/"
+    }
+  })
+  |> result.map_error(fn(_) { "/" })
+  |> result.unwrap_both
+}
+
+fn api_route(path: List(String), index: Option(Int)) -> String {
+  let suffix =
+    index
+    |> option.map(int.to_string)
+    |> option.map(fn(idx) { "/" <> idx })
+    |> option.unwrap("")
+  server_url() <> "api/" <> string.join(path, "/") <> suffix
+}
+
+fn static_route(path: List(String)) -> String {
+  server_url() <> "static/" <> string.join(path, "/")
 }
 
 // INIT
@@ -148,13 +181,13 @@ fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     RandomBook -> {
       let effect =
         rsvp.expect_text(handle_random_response)
-        |> rsvp.get(shared.api_route(["random"], None), _)
+        |> rsvp.get(api_route(["random"], None), _)
       #(FetchingBookPage, effect)
     }
     FetchBook(idx) -> {
       let effect =
         rsvp.expect_text(handle_book_response)
-        |> rsvp.get(shared.api_route(["book"], Some(idx)), _)
+        |> rsvp.get(api_route(["book"], Some(idx)), _)
       #(model, effect)
     }
     FetchBookWithRedirect(idx) -> #(
@@ -295,7 +328,7 @@ fn view(model: Model, stylesheet: StyleSheet) -> Element(Msg) {
             ]),
             html.form_(
               [
-                att.action(shared.api_route(["stripe"], Some(idx))),
+                att.action(api_route(["stripe"], Some(idx))),
                 att.method("post"),
               ],
               [
@@ -313,7 +346,7 @@ fn view(model: Model, stylesheet: StyleSheet) -> Element(Msg) {
         html.div_([], [
           html.p_([], [html.text("Once upon a time at Telescope Coffee:")]),
           html.img(css.class([css.max_width(length.percent(100))]), [
-            att.src(shared.static_route(["cafe.jpg"])),
+            att.src(static_route(["cafe.jpg"])),
           ]),
           html.p_([], [
             html.text(
