@@ -45,7 +45,7 @@ fn server_url() -> String {
   uri.parse(window.origin())
   |> result.map(fn(url) {
     case url.host {
-      Some("127.0.0.1") | Some("localhost") -> {
+      Some("localhost") -> {
         case url.port {
           Some(1234) -> "http://localhost:4000/"
           Some(_) | None -> "/"
