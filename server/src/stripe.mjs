@@ -26,6 +26,7 @@ export async function products() {
 export async function checkout(id, success, cancel, error) {
   const session = await stripe.checkout.sessions.create({
     line_items: [{ price: id, quantity: 1 }],
+    automatic_tax: { enabled: true },
     mode: "payment",
     success_url: success,
     cancel_url: cancel,
