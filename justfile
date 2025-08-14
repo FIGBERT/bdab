@@ -13,4 +13,10 @@ run-dev-server: (_server-helper "dev")
 run-staging: _build-client (_server-helper "staging")
 
 build-prod: _build-client
-    @cd server && gleam build && gleam run -m build
+    @cd server && gleam build && gleam run -m esgleam/install && gleam run -m build
+
+clean:
+    rm -rf client/build
+    rm -rf shared/build
+    rm -rf server/build
+    rm -f server/static/client.min.mjs

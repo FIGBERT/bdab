@@ -1,12 +1,12 @@
 FROM ghcr.io/gleam-lang/gleam:v1.12.0-erlang-alpine AS builder
-COPY . /build
-RUN apk --no-cache add deno just \
-  && cd /build \
+COPY . /code
+RUN apk --no-cache add deno just nodejs \
+  && cd /code \
   && just build-prod
 
 FROM denoland/deno:alpine
-COPY --from=builder /build/server/build/figbert/server.mjs /app/server.mjs
-COPY --from=builder /build/server/static /app/static
+COPY --from=builder /code/server/build/figbert/server.mjs /app/server.mjs
+COPY --from=builder /code/server/static /app/static
 ENV ENV=prod
 WORKDIR /app
 EXPOSE 4000
