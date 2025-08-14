@@ -1,4 +1,4 @@
-import Stripe from "stripe";
+import Stripe from "npm:stripe@^18.4.0";
 
 const stripe = new Stripe(Deno.env.get("STRIPE_API_KEY"));
 

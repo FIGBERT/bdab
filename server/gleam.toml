@@ -1,6 +1,14 @@
 name = "server"
 version = "1.0.0"
 target = "javascript"
+dev-dependencies = { esgleam = ">= 0.8.0 and < 1.0.0" }
+
+[javascript]
+runtime = "deno"
+[javascript.deno]
+allow_env = ["STRIPE_API_KEY", "ENV"]
+allow_net = ["0.0.0.0:4000", "api.stripe.com"]
+allow_read = ["static/client.min.mjs", "static/cafe.jpg"]
 
 [dependencies]
 gleam_stdlib = ">= 0.44.0 and < 2.0.0"
