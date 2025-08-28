@@ -9,8 +9,9 @@ COPY --from=builder /code/server/build/figbert/server.mjs /app/server.mjs
 COPY --from=builder /code/server/static /app/static
 ENV ENV=prod
 WORKDIR /app
+RUN apk add --no-cache tini
 EXPOSE 4000
-ENTRYPOINT ["deno", "run", \
+ENTRYPOINT ["tini", "--", "deno", "run", \
   "--allow-env=STRIPE_API_KEY,ENV", \
   "--allow-net=0.0.0.0:4000,api.stripe.com", \
   "--allow-read=static/client.min.mjs,static/cafe.jpg", \
