@@ -52,11 +52,12 @@ More of a sensitive touch. Check out [the writeup] on my website and go
 [find your next read]!
 
 [Gleam]: https://gleam.run/
+[lustre]: https://hexdocs.pm/lustre/index.html
 [Keith]: https://keithfrost.github.io/
 [Nick]: https://nicknoble.works/
 [Benji's Rule of Frameworks]: https://fosstodon.org/@FIGBERT/113683895559149910
 [Recurse]: https://www.recurse.com/scout/click?t=0d85c06dc14f97552f2130471d4e3086
-[Shopify]: https://stripe.com/payments/checkout
+[Stripe]: https://stripe.com/payments/checkout
 [a table]: server/static/cafe.jpg
 [Telescope Coffee]: https://www.telescopecoffee.com
 [public commitment]: https://fosstodon.org/@FIGBERT/113694581238333984
